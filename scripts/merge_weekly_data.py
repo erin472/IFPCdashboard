@@ -29,6 +29,22 @@ SKIP = {"Relative Humidity (%)", "Temperature (F)",
 # Oct 2026: Bulk Hershey line installed; the original can line was renamed with a
 # "Can " prefix in Guidewheel. Old stored names are migrated so each device stays
 # one continuous series across the rename.
+# Dec 2026: IFPC added non-Hershey lines (Cocoa, Grade A, Hybrid, Liquids,
+# Retail, Small Blends, Can Large ...) to their Guidewheel account. Erin's
+# instruction: the dashboard covers ONLY the Hershey lines — every device not
+# on this allowlist is dropped from every dataset, so no reference to the
+# other lines ever reaches the dashboard. Update the list only when Erin
+# confirms a new HERSHEY machine.
+DEVICE_ALLOWLIST = {
+    "Bulk - Bag Sealer", "Bulk - Blender", "Bulk - Bulk Auger to Blender",
+    "Bulk - Filler", "Bulk - Incline Auger", "Bulk - Taper",
+    "Can Box Counter", "Can Metal Detector",
+    "Capper 1", "Capper 2", "Case Packer", "Checkweigher",
+    "Foiler 1", "Foiler 2", "Labeling", "Rotary Filler",
+    # sensor pseudo-devices, allowed in the ISSUES feed only
+    "Can Temperature (F)", "Can Relative Humidity (%)",
+}
+
 RENAMES = {
     "Metal Detector": "Can Metal Detector",
     "Temperature (F)": "Can Temperature (F)",
@@ -85,6 +101,7 @@ def merge_trends(src, path):
     for r in rows[1:]:
         name = r[0]
         if not name or name in SKIP: continue
+        if name not in DEVICE_ALLOWLIST or name in ("Can Temperature (F)", "Can Relative Humidity (%)"): continue
         new[name] = {}
         for cp, ch, iso in date_cols:
             p = num(r[cp]); h = num(r[ch])
@@ -138,7 +155,9 @@ def merge_energy(src, path):
     for r in rows[1:]:
         if not r[0]: continue
         iso = str(r[0])[:10]
-        new_days[iso] = {hdr[i]: (num(r[i]) or 0.0) for i in range(1, len(hdr)) if hdr[i] not in SKIP}
+        new_days[iso] = {hdr[i]: (num(r[i]) or 0.0) for i in range(1, len(hdr))
+                         if hdr[i] not in SKIP and hdr[i] in DEVICE_ALLOWLIST
+                         and hdr[i] not in ("Can Temperature (F)", "Can Relative Humidity (%)")}
     names = sorted(set(old) | {k for d in new_days.values() for k in d})
     merged = {n: dict(old.get(n, {})) for n in names}
     for iso, day in new_days.items():
@@ -170,6 +189,7 @@ def merge_issues(src, path):
     new_issues = []
     for r in rows[1:]:
         if not r[ix["Devices"]]: continue
+        if str(r[ix["Devices"]]) not in DEVICE_ALLOWLIST: continue
         dur = num(r[ix["Duration (minutes)"]])
         new_issues.append({
             "start": str(r[ix["Start"]] or ""), "end": str(r[ix["End"]] or ""),
